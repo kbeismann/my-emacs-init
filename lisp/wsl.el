@@ -5,8 +5,7 @@
 ;; Add Windows System32 to exec-path so clip.exe can be found.
 (add-to-list 'exec-path "/mnt/c/WINDOWS/system32/")
 ;; Add PowerShell directory to exec-path for Get-Clipboard.
-(add-to-list
- 'exec-path "/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0/")
+(add-to-list 'exec-path "/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0/")
 
 (defun my/wsl-open-downloads-folder ()
   "Open the Windows Downloads folder in dired."
@@ -22,10 +21,7 @@ This function is intended for `interprogram-cut-function`."
           (with-temp-buffer
             (insert text)
             ;; Ensure clip.exe is called correctly with its full path.
-            (call-process-region (point-min) (point-max) clip-path
-                                 nil
-                                 0
-                                 nil))
+            (call-process-region (point-min) (point-max) clip-path nil 0 nil))
         (message
          "Error: clip.exe not found. Cannot copy to Windows clipboard.")))))
 
@@ -38,8 +34,7 @@ This function is intended for `interprogram-paste-function`."
     (if powershell-path
         (let ((text
                (shell-command-to-string
-                (format "%s -command Get-Clipboard"
-                        powershell-path))))
+                (format "%s -command Get-Clipboard" powershell-path))))
           (string-trim (replace-regexp-in-string "\r" "" text)))
       (message
        "Error: powershell.exe not found. Cannot paste from Windows clipboard.")
@@ -53,29 +48,38 @@ This function is intended for `interprogram-paste-function`."
 (setq x-select-enable-primary nil)
 
 (defun my/adjust-font-size-for-monitor (&optional frame)
-  "Adjust font size based on the current monitor resolution."
+  "Apply the monitor font baseline when FRAME first appears or changes monitors.
+Preserve manual font changes while FRAME remains on the same monitor.
+When FRAME is nil, use the selected frame."
   (interactive)
-  (let* ((f (or frame (selected-frame)))
-         (monitor-attrs (frame-monitor-attributes f))
-         (geometry (assoc 'geometry monitor-attrs))
-         (width (nth 3 geometry)))
-    (when width
+  (let*
+      ((target-frame (or frame (selected-frame)))
+       (monitor-attributes (frame-monitor-attributes target-frame))
+       (geometry (alist-get 'geometry monitor-attributes))
+       (width (nth 2 geometry))
+       ;; Geometry distinguishes equally sized or unnamed monitors by position.
+       (monitor (list (alist-get 'name monitor-attributes) geometry)))
+    ;; Polling and focus changes must not undo manual zoom on the same monitor.
+    (when (and width
+               (not
+                (equal
+                 monitor (frame-parameter target-frame 'my/font-monitor))))
       ;; Width >= 3840 is the 4K screen.
       ;; Width around 1920 (or less if logical) are the small screens.
       (let ((new-height
              (if (>= width 3840)
                  150
                100)))
-        (set-face-attribute 'default f
+        (set-face-attribute 'default target-frame
                             :height new-height
                             :family "Hack")
-        (message
-         "Monitor width: %d, setting font height to: %d with Hack font"
-         width new-height)))))
+        (set-frame-parameter target-frame 'my/font-monitor monitor)
+        (message "Monitor width: %d, setting font height to: %d with Hack font"
+                 width
+                 new-height)))))
 
 ;; Increase frequency of checks to catch moves between monitors.
-(add-hook
- 'after-make-frame-functions #'my/adjust-font-size-for-monitor)
+(add-hook 'after-make-frame-functions #'my/adjust-font-size-for-monitor)
 (add-hook 'focus-in-hook #'my/adjust-font-size-for-monitor)
 ;; Use a timer to poll for monitor changes since move-frame-functions
 ;; are often not triggered reliably in WSLg/Wayland.
