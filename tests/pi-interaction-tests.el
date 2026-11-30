@@ -35,7 +35,7 @@
                       (should-not (buffer-modified-p))
                       (should mode-line-format)
                       (when pi-snippet
-                        (should visual-fill-column-center-text)
+                        (should-not visual-fill-column-center-text)
                         (should (= visual-fill-column-width fill-column))
                         (should-not truncate-lines)
                         (should word-wrap)))

@@ -49,7 +49,7 @@
  '(font-lock-builtin-face ((t (:weight bold)))))
 
 (defun my/pi-interaction-layout ()
-  "Soft-wrap Pi's `edit_with_user' scratch files in a centered writing area.
+  "Soft-wrap Pi's `edit_with_user' scratch files without centering.
 Use `fill-column' for the display width without reflowing the buffer text."
   (when (and buffer-file-name
              (not (file-remote-p buffer-file-name))
@@ -57,7 +57,7 @@ Use `fill-column' for the display width without reflowing the buffer text."
               "/pi-user-edit-[^/]+/snippet\\.md\\'" buffer-file-name))
     (require 'visual-fill-column)
     (setq-local visual-fill-column-width fill-column)
-    (setq-local visual-fill-column-center-text t)
+    (setq-local visual-fill-column-center-text nil)
     (visual-line-mode 1)
     (visual-fill-column-mode 1)))
 
