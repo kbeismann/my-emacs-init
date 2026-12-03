@@ -48,13 +48,21 @@
  '(font-lock-keyword-face ((t (:weight bold))))
  '(font-lock-builtin-face ((t (:weight bold)))))
 
+(defun my/pi-insert-comment ()
+  "Insert a Pi feedback template and leave point inside its brackets."
+  (interactive)
+  (insert "[[Comment: ]]")
+  (backward-char 2))
+
 (defun my/pi-interaction-layout ()
-  "Soft-wrap Pi's `edit_with_user' scratch files to the window width.
+  "Set up soft wrapping and the comment shortcut in Pi scratch files.
 Leave the buffer text unchanged instead of inserting line breaks."
   (when (and buffer-file-name
              (not (file-remote-p buffer-file-name))
              (string-match-p
               "/pi-user-edit-[^/]+/snippet\\.md\\'" buffer-file-name))
+    (use-local-map (copy-keymap (current-local-map)))
+    (local-set-key (kbd "C-c ;") #'my/pi-insert-comment)
     (visual-line-mode 1)))
 
 (add-hook 'find-file-hook #'my/pi-interaction-layout)

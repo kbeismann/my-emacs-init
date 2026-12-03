@@ -1,4 +1,4 @@
-;;; pi-interaction-tests.el --- Pi snippet layout tests -*- lexical-binding: t; coding: utf-8 -*-
+;;; pi-interaction-tests.el --- Pi snippet interaction tests -*- lexical-binding: t; coding: utf-8 -*-
 
 ;;; Commentary:
 
@@ -33,6 +33,11 @@
                       (should (equal (buffer-string) text))
                       (should-not (buffer-modified-p))
                       (should mode-line-format)
+                      (should
+                       (eq
+                        (eq
+                         (key-binding (kbd "C-c ;")) #'my/pi-insert-comment)
+                        pi-snippet))
                       (when pi-snippet
                         (should-not
                          (local-variable-p 'visual-fill-column-center-text))
@@ -49,6 +54,29 @@
           (should
            (equal (frame-parameter nil 'fullscreen) original-fullscreen)))
       (delete-directory directory t))))
+
+(ert-deftest my/pi-insert-comment-preserves-surrounding-text ()
+  (with-temp-buffer
+    (insert "Before After")
+    (goto-char 8)
+    (call-interactively #'my/pi-insert-comment)
+    (should (equal (buffer-string) "Before [[Comment: ]]After"))
+    (should
+     (equal
+      (buffer-substring-no-properties (point-min) (point))
+      "Before [[Comment: "))
+    (insert "make this less formal")
+    (should
+     (equal (buffer-string) "Before [[Comment: make this less formal]]After"))))
+
+(ert-deftest my/pi-insert-comment-respects-read-only-buffers ()
+  (with-temp-buffer
+    (insert "Untouched")
+    (setq buffer-read-only t)
+    (should-error
+     (call-interactively #'my/pi-insert-comment)
+     :type 'buffer-read-only)
+    (should (equal (buffer-string) "Untouched"))))
 
 (provide 'pi-interaction-tests)
 ;;; pi-interaction-tests.el ends here
