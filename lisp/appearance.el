@@ -54,16 +54,57 @@
   (insert "[[Comment: ]]")
   (backward-char 2))
 
+(defun my/pi-interaction-table-safe-p ()
+  "Return non-nil when native alignment can preserve the Markdown table at point.
+Leave HTML code and tables with separator-like header or body rows untouched."
+  (let ((rows
+         (split-string (buffer-substring-no-properties
+                        (markdown-table-begin) (markdown-table-end))
+                       "\n" t)))
+    (and (not (nth 4 (syntax-ppss)))
+         (markdown--is-delimiter-row (or (nth 1 rows) ""))
+         (not (markdown--is-delimiter-row (car rows)))
+         (not (cl-some #'markdown--is-delimiter-row (nthcdr 2 rows)))
+         (progn
+           (require 'sgml-mode)
+           (not
+            (save-excursion
+              (with-syntax-table sgml-mode-syntax-table
+                (cl-loop
+                 for context = (sgml-get-context) while context thereis
+                 (cl-some
+                  (lambda (tag)
+                    (and (member
+                          (downcase (or (sgml-tag-name tag) ""))
+                          '("pre" "code" "script" "style" "textarea"))
+                         (not
+                          (markdown-code-block-at-point-p (sgml-tag-start tag)))
+                         (not
+                          (markdown-inline-code-at-point-p
+                           (sgml-tag-start tag)))))
+                  context)))))))))
+
 (defun my/pi-interaction-layout ()
-  "Set up soft wrapping and the comment shortcut in Pi scratch files.
-Leave the buffer text unchanged instead of inserting line breaks."
+  "Set up wrapping, inline comments and aligned tables in Pi scratch files.
+Table alignment becomes part of the text saved and returned by `edit_with_user'.
+Wrapping remains display-only. Leave code blocks, prose and tables unsafe for
+native alignment unchanged."
   (when (and buffer-file-name
              (not (file-remote-p buffer-file-name))
              (string-match-p
               "/pi-user-edit-[^/]+/snippet\\.md\\'" buffer-file-name))
     (use-local-map (copy-keymap (current-local-map)))
     (local-set-key (kbd "C-c ;") #'my/pi-insert-comment)
-    (visual-line-mode 1)))
+    (visual-line-mode 1)
+    (when (derived-mode-p 'markdown-mode)
+      (font-lock-ensure)
+      (save-excursion
+        (goto-char (point-min))
+        (while (re-search-forward markdown-table-line-regexp nil t)
+          (when (markdown-table-at-point-p)
+            (when (my/pi-interaction-table-safe-p)
+              (markdown-table-align))
+            (goto-char (markdown-table-end))))))))
 
 (add-hook 'find-file-hook #'my/pi-interaction-layout)
 
