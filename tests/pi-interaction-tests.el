@@ -29,14 +29,15 @@
                 (unwind-protect
                     (progn
                       (should (eq (not (null visual-line-mode)) pi-snippet))
-                      (should
-                       (eq (not (null visual-fill-column-mode)) pi-snippet))
+                      (should-not visual-fill-column-mode)
                       (should (equal (buffer-string) text))
                       (should-not (buffer-modified-p))
                       (should mode-line-format)
                       (when pi-snippet
-                        (should-not visual-fill-column-center-text)
-                        (should (= visual-fill-column-width fill-column))
+                        (should-not
+                         (local-variable-p 'visual-fill-column-center-text))
+                        (should-not
+                         (local-variable-p 'visual-fill-column-width))
                         (should-not truncate-lines)
                         (should word-wrap)))
                   (kill-buffer (current-buffer))))))
