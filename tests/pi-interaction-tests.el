@@ -281,6 +281,59 @@ Use FILENAME instead of snippet.md when testing an ordinary buffer."
            (call-interactively (key-binding (kbd "C-e")))
            (should (> (point) begin))))))))
 
+(ert-deftest my/pi-interaction-preserves-active-region-highlighting ()
+  (my/pi-interaction-test-with-document
+   (concat my/pi-interaction-test-document "General feedback.\n")
+   (lambda ()
+     (save-window-excursion
+       (switch-to-buffer (current-buffer))
+       (delete-other-windows)
+       (dolist (target
+                '("Edit directly"
+                  "Draft wording."
+                  "[[Comment: Existing feedback.]]"
+                  "General feedback."))
+         (goto-char (point-min))
+         (search-forward target)
+         (let* ((begin (match-beginning 0))
+                (end (match-end 0))
+                (original-face (get-char-property begin 'face)))
+           (dolist (selection '(inside whole-buffer))
+             (goto-char
+              (if (eq selection 'inside)
+                  begin
+                (point-min)))
+             (let ((last-command nil))
+               (call-interactively (key-binding (kbd "C-SPC"))))
+             (goto-char
+              (if (eq selection 'inside)
+                  end
+                (point-max)))
+             (should (use-region-p))
+             (should
+              (= (region-beginning)
+                 (if (eq selection 'inside)
+                     begin
+                   (point-min))))
+             (should
+              (= (region-end)
+                 (if (eq selection 'inside)
+                     end
+                   (point-max))))
+             (redisplay t)
+             (should (eq (get-char-property begin 'face) 'region))
+             (my/pi-interaction-refresh)
+             (redisplay t)
+             (should (eq (get-char-property begin 'face) 'region))
+             (deactivate-mark)
+             (redisplay t)
+             (should (eq (get-char-property begin 'face) original-face)))))
+       (should-not (buffer-modified-p))
+       (should
+        (equal
+         (buffer-substring-no-properties (point-min) (point-max))
+         (concat my/pi-interaction-test-document "General feedback.\n")))))))
+
 (ert-deftest my/pi-interaction-updates-comments-and-regions-after-edits ()
   (my/pi-interaction-test-with-document
    my/pi-interaction-test-document

@@ -93,7 +93,9 @@
   "Style BEGIN to END with FACE, optionally displaying LABEL at PRIORITY."
   (let ((overlay (make-overlay begin end)))
     (overlay-put overlay 'face face)
-    (overlay-put overlay 'priority (or priority 10))
+    ;; Decorations must stay below native region highlighting, including when
+    ;; the selection contains entire sections or inline comments.
+    (overlay-put overlay 'priority (cons -1 (or priority 10)))
     (when label
       (overlay-put overlay 'display (propertize label 'face face)))
     (push overlay my/pi-interaction-overlays)
