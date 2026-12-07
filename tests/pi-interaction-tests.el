@@ -201,11 +201,15 @@ Use FILENAME instead of snippet.md when testing an ordinary buffer."
            (get-char-property (match-beginning 0) 'face)
            'my/pi-interaction-guidance-face))
          (search-forward "--- Your text below ---")
-         (let ((heading
-                (match-beginning 0)))
+         (let* ((heading
+                 (match-beginning 0))
+                (display (get-char-property heading 'display)))
+           (should (string-match-p "YOUR DRAFT.*\n\n\\'" display))
+           (should-not (get-char-property heading 'after-string))
            (should
-            (string-match-p "YOUR DRAFT" (get-char-property heading 'display)))
-           (should (equal (get-char-property heading 'after-string) "\n")))
+            (eq
+             (get-text-property (1- (length display)) 'face display)
+             'my/pi-interaction-draft-face)))
          (search-forward "Draft wording.")
          (should
           (eq
@@ -228,6 +232,54 @@ Use FILENAME instead of snippet.md when testing an ordinary buffer."
            (insert-file-contents file-path)
            (should (equal (buffer-string) my/pi-interaction-test-document)))))
      filename)))
+
+(ert-deftest my/pi-interaction-preserves-visual-line-navigation ()
+  (dolist (draft
+           (list
+            "First draft line."
+            (concat
+             "First draft line. "
+             (mapconcat #'identity (make-list 30 "More words") " "))))
+    (my/pi-interaction-test-with-document
+     (concat
+      "# Review\n\nGuidance only - not part of your returned text.\n\n"
+      "Guidance wording.\n"
+      "--- Your text below ---\n"
+      draft
+      "\nSecond draft line.\n"
+      "--- General comments below ---\n"
+      "Feedback wording.\n")
+     (lambda ()
+       (save-window-excursion
+         (switch-to-buffer (current-buffer))
+         (delete-other-windows)
+         (redisplay t)
+         (dolist (target
+                  '("Guidance wording."
+                    "First draft line."
+                    "Second draft line."
+                    "Feedback wording."))
+           (goto-char (point-min))
+           (search-forward target)
+           (let ((begin (line-beginning-position))
+                 (end (line-end-position)))
+             (dolist (offset '(0 3))
+               (goto-char (+ begin offset))
+               (call-interactively (key-binding (kbd "C-e")))
+               (should (> (point) (+ begin offset)))
+               (if (and (equal target "First draft line.")
+                        (> (length draft) (window-width)))
+                   (should (< (point) end))
+                 (should (= (point) end)))
+               (call-interactively (key-binding (kbd "C-a")))
+               (should (= (point) begin)))))
+         (goto-char (point-min))
+         (search-forward "--- Your text below ---\n")
+         (insert "Edited ")
+         (redisplay t)
+         (let ((begin (line-beginning-position)))
+           (call-interactively (key-binding (kbd "C-e")))
+           (should (> (point) begin))))))))
 
 (ert-deftest my/pi-interaction-updates-comments-and-regions-after-edits ()
   (my/pi-interaction-test-with-document

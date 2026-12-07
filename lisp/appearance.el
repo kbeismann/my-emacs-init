@@ -128,15 +128,20 @@
                  draft-begin feedback-heading 'my/pi-interaction-draft-face)
                 (my/pi-interaction-overlay
                  feedback-begin (point-max) 'my/pi-interaction-feedback-face)
-                (overlay-put
-                 (my/pi-interaction-overlay
-                  draft-heading
-                  draft-begin
-                  'my/pi-interaction-draft-heading-face
-                  " YOUR DRAFT  |  Edit the wording below\n"
-                  30)
-                 'after-string
-                 (propertize "\n" 'face 'my/pi-interaction-draft-face))
+                (let ((heading-overlay
+                       (my/pi-interaction-overlay
+                        draft-heading
+                        draft-begin
+                        'my/pi-interaction-draft-heading-face
+                        " YOUR DRAFT  |  Edit the wording below\n"
+                        30)))
+                  ;; An after-string newline traps visual-line motion at the
+                  ;; draft's first character. Keep the gap inside the heading.
+                  (overlay-put
+                   heading-overlay 'display
+                   (concat
+                    (overlay-get heading-overlay 'display)
+                    (propertize "\n" 'face 'my/pi-interaction-draft-face))))
                 (my/pi-interaction-overlay
                  feedback-heading
                  feedback-begin
