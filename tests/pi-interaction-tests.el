@@ -153,5 +153,165 @@
               (kill-buffer (current-buffer)))))
       (delete-directory directory t))))
 
+(defconst my/pi-interaction-test-document
+  (concat
+   "# Review\n\nGuidance only - not part of your returned text.\n\n"
+   "## Context\n\nEdit directly or add `[[Comment: Example feedback.]]`.\n\n"
+   "--- Your text below ---\n"
+   "Draft wording. [[Comment: Existing feedback.]]\n"
+   "--- General comments below ---\n"))
+
+(defun my/pi-interaction-test-with-document
+    (document assertions &optional filename)
+  "Open DOCUMENT through real scratch-file hooks and run ASSERTIONS.
+Use FILENAME instead of snippet.md when testing an ordinary buffer."
+  (let* ((directory (make-temp-file "pi-user-edit-" t))
+         (file-path (expand-file-name (or filename "snippet.md") directory)))
+    (unwind-protect
+        (progn
+          (with-temp-file file-path
+            (insert document))
+          (with-current-buffer (find-file-noselect file-path)
+            (unwind-protect
+                (funcall assertions)
+              (set-buffer-modified-p nil)
+              (kill-buffer (current-buffer)))))
+      (delete-directory directory t))))
+
+(ert-deftest my/pi-interaction-separates-editor-regions-without-changing-text ()
+  (dolist (filename '("snippet.md" "notes.md"))
+    (my/pi-interaction-test-with-document
+     my/pi-interaction-test-document
+     (lambda ()
+       (font-lock-ensure)
+       (should
+        (equal
+         (buffer-substring-no-properties (point-min) (point-max))
+         my/pi-interaction-test-document))
+       (should-not (buffer-modified-p))
+       (if (equal filename "notes.md")
+           (progn
+             (should-not my/pi-interaction-overlays)
+             (should-not
+              (memq #'my/pi-interaction-refresh after-change-functions)))
+         (goto-char (point-min))
+         (search-forward "## Context")
+         (should
+          (eq
+           (get-char-property (match-beginning 0) 'face)
+           'my/pi-interaction-guidance-face))
+         (search-forward "--- Your text below ---")
+         (let ((heading
+                (match-beginning 0)))
+           (should
+            (string-match-p "YOUR DRAFT" (get-char-property heading 'display)))
+           (should (equal (get-char-property heading 'after-string) "\n")))
+         (search-forward "Draft wording.")
+         (should
+          (eq
+           (get-char-property (match-beginning 0) 'face)
+           'my/pi-interaction-draft-face))
+         (search-forward "[[Comment: Existing feedback.]]")
+         (should
+          (eq
+           (get-char-property (match-beginning 0) 'face)
+           'my/pi-interaction-comment-face))
+         (search-forward "--- General comments below ---")
+         (should
+          (string-match-p
+           "GENERAL COMMENTS" (get-char-property (match-beginning 0) 'display)))
+         (should
+          (equal (buffer-substring-no-properties (point) (point-max)) "\n")))
+       (let ((file-path buffer-file-name))
+         (save-buffer)
+         (with-temp-buffer
+           (insert-file-contents file-path)
+           (should (equal (buffer-string) my/pi-interaction-test-document)))))
+     filename)))
+
+(ert-deftest my/pi-interaction-updates-comments-and-regions-after-edits ()
+  (my/pi-interaction-test-with-document
+   my/pi-interaction-test-document
+   (lambda ()
+     (goto-char (point-min))
+     (search-forward "--- Your text below ---\n")
+     (let ((comment-begin (point)))
+       (call-interactively #'my/pi-insert-comment)
+       (insert "New [feedback] here")
+       (font-lock-ensure)
+       (should
+        (eq
+         (get-char-property comment-begin 'face)
+         'my/pi-interaction-comment-face))
+       (save-restriction
+         (narrow-to-region
+          comment-begin
+          (+ comment-begin (length "[[Comment: New [feedback] here]]")))
+         (goto-char (- (point-max) 2))
+         (insert "!")
+         (font-lock-ensure)
+         (should (buffer-narrowed-p))
+         (should
+          (eq
+           (get-char-property comment-begin 'face)
+           'my/pi-interaction-comment-face)))
+       (delete-region
+        comment-begin
+        (+ comment-begin (length "[[Comment: New [feedback] here!]]"))))
+     (should
+      (equal
+       (buffer-substring-no-properties (point-min) (point-max))
+       my/pi-interaction-test-document))
+     (should
+      (= (cl-count-if
+          (lambda (overlay)
+            (eq (overlay-get overlay 'face) 'my/pi-interaction-comment-face))
+          my/pi-interaction-overlays)
+         1))
+     (goto-char (point-max))
+     (insert "General feedback.")
+     (should
+      (eq
+       (get-char-property (1- (point)) 'face) 'my/pi-interaction-feedback-face))
+     (should
+      (equal
+       (buffer-substring-no-properties (point-min) (point-max))
+       (concat my/pi-interaction-test-document "General feedback."))))))
+
+(ert-deftest my/pi-interaction-recognizes-escaped-footer-boundaries ()
+  (let* ((document
+          (replace-regexp-in-string "--- General comments below ---"
+                                    "---- General comments below ----"
+                                    my/pi-interaction-test-document
+                                    t
+                                    t))
+         (document
+          (replace-regexp-in-string
+           "Draft wording\\."
+           "Draft wording.\n--- General comments below ---\nMore draft."
+           document
+           t
+           t)))
+    (my/pi-interaction-test-with-document
+     document
+     (lambda ()
+       (goto-char (point-min))
+       (search-forward "--- General comments below ---")
+       (should-not (get-char-property (match-beginning 0) 'display))
+       (search-forward "More draft.")
+       (should
+        (eq
+         (get-char-property (match-beginning 0) 'face)
+         'my/pi-interaction-draft-face))
+       (search-forward "---- General comments below ----")
+       (should
+        (string-match-p
+         "GENERAL COMMENTS" (get-char-property (match-beginning 0) 'display)))
+       (delete-region (match-beginning 0) (match-end 0))
+       (should-not my/pi-interaction-overlays)
+       (goto-char (point-max))
+       (insert "---- General comments below ----\n")
+       (should my/pi-interaction-overlays)))))
+
 (provide 'pi-interaction-tests)
 ;;; pi-interaction-tests.el ends here
