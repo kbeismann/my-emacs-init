@@ -59,7 +59,8 @@
  avy
  :bind*
  (("M-S-SPC" . avy-goto-char)
-  ("<XF86Launch5>" . avy-goto-char)) ; For WSL, after binding M-S-SPC to F14.
+  ;; PowerToys maps M-S-SPC to F14; X11 and GTK use different event names.
+  ("<XF86Launch5>" . avy-goto-char) ("<Launch5>" . avy-goto-char))
  :config (setq avy-background t) (setq avy-all-windows t)
  ;; NOT SURE IF THIS IS CORRECT: When non-nil highlight the first decision char
  ;; with avy-lead-face-0. Do this even when the char is terminating. Normally
